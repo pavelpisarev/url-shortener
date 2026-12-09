@@ -4,9 +4,11 @@ name: Root CI
   push:
     branches:
       - main
-    # Tags are needed by images/release jobs with "v*" tag
+    # Full-stack releases use v*; per-component releases use backend-v* / frontend-v*
     tags:
       - 'v*'
+      - 'backend-v*'
+      - 'frontend-v*'
   pull_request:
   # Manual run from the Actions tab (only appears after merge into main)
   workflow_dispatch:
@@ -68,7 +70,11 @@ jobs:
   publish-backend:
     name: Publish backend
     needs: [backend]
-    if: github.event_name != 'pull_request'
+    if: |
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' ||
+       startsWith(github.ref, 'refs/tags/v') ||
+       startsWith(github.ref, 'refs/tags/backend-v'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Job-level permissions replace the top-level block, so contents is repeated
@@ -98,8 +104,9 @@ jobs:
           images: ghcr.io/${{ github.repository }}/backend
           tags: |
             type=sha,format=short,prefix=sha-
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=match,pattern=backend-v(.*),group=1,enable=${{ startsWith(github.ref, 'refs/tags/backend-v') }}
 
       # Context and file mirror docker/docker-compose.yml, where the context is ../backend
       - name: Build and push
@@ -119,7 +126,11 @@ jobs:
   publish-frontend:
     name: Publish frontend
     needs: [frontend]
-    if: github.event_name != 'pull_request'
+    if: |
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' ||
+       startsWith(github.ref, 'refs/tags/v') ||
+       startsWith(github.ref, 'refs/tags/frontend-v'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -146,8 +157,9 @@ jobs:
           images: ghcr.io/${{ github.repository }}/frontend
           tags: |
             type=sha,format=short,prefix=sha-
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=match,pattern=frontend-v(.*),group=1,enable=${{ startsWith(github.ref, 'refs/tags/frontend-v') }}
 
       # Context and file mirror docker/docker-compose.yml, where the context is ../frontend
       - name: Build and push
@@ -185,6 +197,56 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           notes=$(printf '## Images\n\n```bash\ndocker pull ghcr.io/%s/backend:%s\ndocker pull ghcr.io/%s/frontend:%s\n```\n' \
             "$GITHUB_REPOSITORY" "$version" "$GITHUB_REPOSITORY" "$version")
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" \
+                 --generate-notes \
+                 --verify-tag \
+                 --notes "$notes"
+
+  release-backend:
+    name: Release backend
+    needs: [publish-backend, smoke]
+    if: startsWith(github.ref, 'refs/tags/backend-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#backend-v}"
+          notes=$(printf '## Images\n\n```bash\ndocker pull ghcr.io/%s/backend:%s\n```\n' \
+            "$GITHUB_REPOSITORY" "$version")
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" \
+                 --generate-notes \
+                 --verify-tag \
+                 --notes "$notes"
+
+  release-frontend:
+    name: Release frontend
+    needs: [publish-frontend, smoke]
+    if: startsWith(github.ref, 'refs/tags/frontend-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#frontend-v}"
+          notes=$(printf '## Images\n\n```bash\ndocker pull ghcr.io/%s/frontend:%s\n```\n' \
+            "$GITHUB_REPOSITORY" "$version")
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" \
                  --generate-notes \
