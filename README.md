@@ -2,7 +2,8 @@
 
 [![CI](https://github.com/pavelpisarev/url-shortener/actions/workflows/ci.yml/badge.svg)](https://github.com/pavelpisarev/url-shortener/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/pavelpisarev/url-shortener/actions/workflows/codeql.yml/badge.svg)](https://github.com/pavelpisarev/url-shortener/actions/workflows/codeql.yml)
-[![Release](https://img.shields.io/github/v/release/pavelpisarev/url-shortener)](https://github.com/pavelpisarev/url-shortener/releases)
+[![backend](https://img.shields.io/github/v/release/pavelpisarev/url-shortener?filter=backend-v*&label=backend)](https://github.com/pavelpisarev/url-shortener/releases)
+[![frontend](https://img.shields.io/github/v/release/pavelpisarev/url-shortener?filter=frontend-v*&label=frontend)](https://github.com/pavelpisarev/url-shortener/releases)
 
 Portfolio pet project: a URL shortener with click analytics.
 
