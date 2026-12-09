@@ -38,7 +38,7 @@ func main() {
 	startCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	pool, err := postgres.New(startCtx, cfg.DatabaseURL, int32(cfg.PostgresMaxConns))
+	pool, err := postgres.New(startCtx, cfg.DatabaseURL, cfg.PostgresMaxConns)
 	if err != nil {
 		log.Error("connect database", "err", err)
 		os.Exit(1)

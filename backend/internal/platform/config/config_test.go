@@ -136,13 +136,13 @@ func TestResolveRedisURL(t *testing.T) {
 	})
 }
 
-func TestGetEnvIntStrict(t *testing.T) {
+func TestGetEnvInt32Strict(t *testing.T) {
 	t.Run("default when empty", func(t *testing.T) {
 		t.Setenv("TEST_INT", "")
 
-		got, err := getEnvIntStrict("TEST_INT", 10)
+		got, err := getEnvInt32Strict("TEST_INT", 10)
 		if err != nil {
-			t.Fatalf("getEnvIntStrict: %v", err)
+			t.Fatalf("getEnvInt32Strict: %v", err)
 		}
 		if got != 10 {
 			t.Fatalf("value = %d, want 10", got)
@@ -152,9 +152,9 @@ func TestGetEnvIntStrict(t *testing.T) {
 	t.Run("override", func(t *testing.T) {
 		t.Setenv("TEST_INT", " 7 ")
 
-		got, err := getEnvIntStrict("TEST_INT", 10)
+		got, err := getEnvInt32Strict("TEST_INT", 10)
 		if err != nil {
-			t.Fatalf("getEnvIntStrict: %v", err)
+			t.Fatalf("getEnvInt32Strict: %v", err)
 		}
 		if got != 7 {
 			t.Fatalf("value = %d, want 7", got)
@@ -164,7 +164,7 @@ func TestGetEnvIntStrict(t *testing.T) {
 	t.Run("rejects zero", func(t *testing.T) {
 		t.Setenv("TEST_INT", "0")
 
-		if _, err := getEnvIntStrict("TEST_INT", 10); err == nil {
+		if _, err := getEnvInt32Strict("TEST_INT", 10); err == nil {
 			t.Fatal("expected error for zero")
 		}
 	})
@@ -172,7 +172,7 @@ func TestGetEnvIntStrict(t *testing.T) {
 	t.Run("rejects negative", func(t *testing.T) {
 		t.Setenv("TEST_INT", "-1")
 
-		if _, err := getEnvIntStrict("TEST_INT", 10); err == nil {
+		if _, err := getEnvInt32Strict("TEST_INT", 10); err == nil {
 			t.Fatal("expected error for negative value")
 		}
 	})
@@ -180,8 +180,28 @@ func TestGetEnvIntStrict(t *testing.T) {
 	t.Run("rejects non-numeric", func(t *testing.T) {
 		t.Setenv("TEST_INT", "many")
 
-		if _, err := getEnvIntStrict("TEST_INT", 10); err == nil {
+		if _, err := getEnvInt32Strict("TEST_INT", 10); err == nil {
 			t.Fatal("expected error for non-numeric value")
+		}
+	})
+
+	t.Run("accepts int32 max", func(t *testing.T) {
+		t.Setenv("TEST_INT", "2147483647")
+
+		got, err := getEnvInt32Strict("TEST_INT", 10)
+		if err != nil {
+			t.Fatalf("getEnvInt32Strict: %v", err)
+		}
+		if got != 2147483647 {
+			t.Fatalf("value = %d, want 2147483647", got)
+		}
+	})
+
+	t.Run("rejects value above int32", func(t *testing.T) {
+		t.Setenv("TEST_INT", "2147483648")
+
+		if _, err := getEnvInt32Strict("TEST_INT", 10); err == nil {
+			t.Fatal("expected error for value above int32")
 		}
 	})
 }

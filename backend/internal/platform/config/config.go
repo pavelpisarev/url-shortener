@@ -14,7 +14,7 @@ import (
 type Config struct {
 	DatabaseURL      string
 	RedisURL         string
-	PostgresMaxConns int
+	PostgresMaxConns int32
 	Port             int
 	BaseURL          string
 	LogLevel         string
@@ -33,7 +33,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
-	maxConns, err := getEnvIntStrict("POSTGRES_MAX_CONNS", 10)
+	maxConns, err := getEnvInt32Strict("POSTGRES_MAX_CONNS", 10)
 	if err != nil {
 		return Config{}, err
 	}
@@ -132,14 +132,14 @@ func getEnvInt(key string, def int) int {
 	return n
 }
 
-func getEnvIntStrict(key string, def int) (int, error) {
+func getEnvInt32Strict(key string, def int32) (int32, error) {
 	v := strings.TrimSpace(os.Getenv(key))
 	if v == "" {
 		return def, nil
 	}
-	n, err := strconv.Atoi(v)
+	n, err := strconv.ParseInt(v, 10, 32)
 	if err != nil || n < 1 {
-		return 0, fmt.Errorf("%s must be a positive integer", key)
+		return 0, fmt.Errorf("%s must be a positive 32-bit integer", key)
 	}
-	return n, nil
+	return int32(n), nil
 }
