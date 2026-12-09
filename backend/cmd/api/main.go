@@ -38,7 +38,7 @@ func main() {
 	startCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	pool, err := postgres.New(startCtx, cfg.DatabaseURL)
+	pool, err := postgres.New(startCtx, cfg.DatabaseURL, cfg.PostgresMaxConns)
 	if err != nil {
 		log.Error("connect database", "err", err)
 		os.Exit(1)
@@ -53,12 +53,12 @@ func main() {
 	if cfg.RedisURL != "" {
 		redisClient, err = redisclient.New(startCtx, cfg.RedisURL)
 		if err != nil {
-			log.Error("connect redis", "err", err)
-			os.Exit(1)
+			log.Warn("redis unavailable; continuing without cache and queue", "err", err)
+		} else {
+			defer redisClient.Close()
+			cache = redisClient
+			queue = redisClient
 		}
-		defer redisClient.Close()
-		cache = redisClient
-		queue = redisClient
 	}
 
 	linkRepo := links.NewPostgres(pool)

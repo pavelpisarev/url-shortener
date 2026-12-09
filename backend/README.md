@@ -39,9 +39,12 @@ Errors are returned as `{"error":"..."}`.
 
 All settings come from ENV. The canonical list is in [`../.env.example`](../.env.example).
 
-- `POSTGRES_*` - connection settings; the DSN is built at startup
-- `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_USER`, `REDIS_PASSWORD` - optional; without `REDIS_HOST` the service writes clicks directly to PostgreSQL
+- `POSTGRES_URL` - required PostgreSQL connection string
+- `REDIS_URL` - optional Redis connection string; `rediss://` enables TLS; without it the service writes clicks directly to PostgreSQL
+- `POSTGRES_MAX_CONNS` - maximum PostgreSQL connections per pod (default `10`)
 - `PORT` (default `8080`), `BASE_URL` (used to build `short_url`), `LOG_LEVEL`
+
+`POSTGRES_*` and `REDIS_*` are server-side variables for the database containers in docker compose; the application does not read them.
 
 ## Run
 

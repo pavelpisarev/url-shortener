@@ -9,7 +9,11 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 )
 
-const clickQueueKey = "clicks:queue"
+const (
+	clickQueueKey = "clicks:queue"
+	pingAttempts  = 10
+	pingInterval  = time.Second
+)
 
 type Client struct {
 	rdb *goredis.Client
@@ -23,11 +27,26 @@ func New(ctx context.Context, url string) (*Client, error) {
 
 	rdb := goredis.NewClient(opts)
 	c := &Client{rdb: rdb}
-	if err := c.Ping(ctx); err != nil {
+	if err := waitReady(ctx, c); err != nil {
 		_ = rdb.Close()
-		return nil, fmt.Errorf("ping redis: %w", err)
+		return nil, err
 	}
 	return c, nil
+}
+
+func waitReady(ctx context.Context, c *Client) error {
+	var err error
+	for i := 0; i < pingAttempts; i++ {
+		if err = c.Ping(ctx); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pingInterval):
+		}
+	}
+	return fmt.Errorf("ping redis after %d attempts: %w", pingAttempts, err)
 }
 
 func (c *Client) Ping(ctx context.Context) error {

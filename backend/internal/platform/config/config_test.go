@@ -1,184 +1,247 @@
 package config
 
-import (
-	"net/url"
-	"testing"
-)
+import "testing"
 
-func setDBEnv(t *testing.T, user, password, host, port, database, sslmode string) {
-	t.Helper()
+func TestResolveDatabaseURL(t *testing.T) {
+	t.Run("required", func(t *testing.T) {
+		t.Setenv("POSTGRES_URL", "")
 
-	t.Setenv("POSTGRES_USER", user)
-	t.Setenv("POSTGRES_PASSWORD", password)
-	t.Setenv("POSTGRES_HOST", host)
-	t.Setenv("POSTGRES_PORT", port)
-	t.Setenv("POSTGRES_DB", database)
-	t.Setenv("POSTGRES_SSLMODE", sslmode)
-}
-
-func TestBuildDatabaseURL(t *testing.T) {
-	t.Run("all values", func(t *testing.T) {
-		setDBEnv(t, "postgres", "secret", "db", "5433", "urlshortener", "require")
-
-		raw, err := buildDatabaseURL()
-		if err != nil {
-			t.Fatalf("buildDatabaseURL: %v", err)
-		}
-
-		u, err := url.Parse(raw)
-		if err != nil {
-			t.Fatalf("parse: %v", err)
-		}
-		if u.Scheme != "postgres" || u.Host != "db:5433" || u.Path != "/urlshortener" {
-			t.Fatalf("url = %q", raw)
-		}
-		if got := u.Query().Get("sslmode"); got != "require" {
-			t.Fatalf("sslmode = %q, want require", got)
-		}
-		password, ok := u.User.Password()
-		if !ok || u.User.Username() != "postgres" || password != "secret" {
-			t.Fatalf("userinfo = %q", u.User.String())
+		if _, err := resolveDatabaseURL(); err == nil {
+			t.Fatal("expected error for missing POSTGRES_URL")
 		}
 	})
 
-	t.Run("defaults", func(t *testing.T) {
-		setDBEnv(t, "postgres", "", "", "", "urlshortener", "")
+	t.Run("accepts postgres scheme", func(t *testing.T) {
+		const dsn = "postgres://user:pass@db.example.com:5432/app?sslmode=require"
+		t.Setenv("POSTGRES_URL", dsn)
 
-		raw, err := buildDatabaseURL()
+		got, err := resolveDatabaseURL()
 		if err != nil {
-			t.Fatalf("buildDatabaseURL: %v", err)
+			t.Fatalf("resolveDatabaseURL: %v", err)
 		}
-
-		u, err := url.Parse(raw)
-		if err != nil {
-			t.Fatalf("parse: %v", err)
-		}
-		if u.Host != "localhost:5432" {
-			t.Fatalf("host = %q, want localhost:5432", u.Host)
-		}
-		if got := u.Query().Get("sslmode"); got != "disable" {
-			t.Fatalf("sslmode = %q, want disable", got)
-		}
-		if _, ok := u.User.Password(); ok {
-			t.Fatalf("password should be absent, got %q", u.User.String())
-		}
-		if u.User.Username() != "postgres" {
-			t.Fatalf("username = %q, want postgres", u.User.Username())
+		if got != dsn {
+			t.Fatalf("url = %q, want %q", got, dsn)
 		}
 	})
 
-	t.Run("escapes special characters in password", func(t *testing.T) {
-		password := "p@ss:w/rd?#"
-		setDBEnv(t, "postgres", password, "localhost", "", "urlshortener", "disable")
+	t.Run("accepts postgresql scheme", func(t *testing.T) {
+		const dsn = "postgresql://user:pass@db.example.com:5432/app"
+		t.Setenv("POSTGRES_URL", dsn)
 
-		raw, err := buildDatabaseURL()
+		got, err := resolveDatabaseURL()
 		if err != nil {
-			t.Fatalf("buildDatabaseURL: %v", err)
+			t.Fatalf("resolveDatabaseURL: %v", err)
 		}
-
-		u, err := url.Parse(raw)
-		if err != nil {
-			t.Fatalf("parse: %v", err)
-		}
-		got, ok := u.User.Password()
-		if !ok || got != password {
-			t.Fatalf("password = %q, want %q (raw %q)", got, password, raw)
+		if got != dsn {
+			t.Fatalf("url = %q, want %q", got, dsn)
 		}
 	})
 
-	t.Run("requires user", func(t *testing.T) {
-		setDBEnv(t, "", "secret", "localhost", "", "urlshortener", "")
+	t.Run("trims whitespace", func(t *testing.T) {
+		const dsn = "postgres://user:pass@db.example.com:5432/app"
+		t.Setenv("POSTGRES_URL", "  "+dsn+"  ")
 
-		if _, err := buildDatabaseURL(); err == nil {
-			t.Fatal("expected error for missing user")
+		got, err := resolveDatabaseURL()
+		if err != nil {
+			t.Fatalf("resolveDatabaseURL: %v", err)
+		}
+		if got != dsn {
+			t.Fatalf("url = %q, want %q", got, dsn)
 		}
 	})
 
-	t.Run("requires database", func(t *testing.T) {
-		setDBEnv(t, "postgres", "secret", "localhost", "", "", "")
+	t.Run("rejects unsupported scheme", func(t *testing.T) {
+		t.Setenv("POSTGRES_URL", "http://localhost:5432/app")
 
-		if _, err := buildDatabaseURL(); err == nil {
-			t.Fatal("expected error for missing database")
+		if _, err := resolveDatabaseURL(); err == nil {
+			t.Fatal("expected error for unsupported scheme")
+		}
+	})
+
+	t.Run("rejects missing host", func(t *testing.T) {
+		t.Setenv("POSTGRES_URL", "postgres:///app")
+
+		if _, err := resolveDatabaseURL(); err == nil {
+			t.Fatal("expected error for missing host")
 		}
 	})
 }
 
-func setRedisEnv(t *testing.T, host, port, database, user, password string) {
-	t.Helper()
+func TestResolveRedisURL(t *testing.T) {
+	t.Run("disabled when empty", func(t *testing.T) {
+		t.Setenv("REDIS_URL", "")
 
-	t.Setenv("REDIS_HOST", host)
-	t.Setenv("REDIS_PORT", port)
-	t.Setenv("REDIS_DB", database)
-	t.Setenv("REDIS_USER", user)
-	t.Setenv("REDIS_PASSWORD", password)
+		got, err := resolveRedisURL()
+		if err != nil {
+			t.Fatalf("resolveRedisURL: %v", err)
+		}
+		if got != "" {
+			t.Fatalf("url = %q, want empty", got)
+		}
+	})
+
+	t.Run("accepts redis scheme", func(t *testing.T) {
+		const dsn = "redis://:secret@cache.example.com:6379/0"
+		t.Setenv("REDIS_URL", dsn)
+
+		got, err := resolveRedisURL()
+		if err != nil {
+			t.Fatalf("resolveRedisURL: %v", err)
+		}
+		if got != dsn {
+			t.Fatalf("url = %q, want %q", got, dsn)
+		}
+	})
+
+	t.Run("accepts rediss scheme", func(t *testing.T) {
+		const dsn = "rediss://:secret@cache.example.com:6380/1"
+		t.Setenv("REDIS_URL", dsn)
+
+		got, err := resolveRedisURL()
+		if err != nil {
+			t.Fatalf("resolveRedisURL: %v", err)
+		}
+		if got != dsn {
+			t.Fatalf("url = %q, want %q", got, dsn)
+		}
+	})
+
+	t.Run("trims whitespace", func(t *testing.T) {
+		const dsn = "rediss://:secret@cache.example.com:6380/1"
+		t.Setenv("REDIS_URL", "\t"+dsn+"\n")
+
+		got, err := resolveRedisURL()
+		if err != nil {
+			t.Fatalf("resolveRedisURL: %v", err)
+		}
+		if got != dsn {
+			t.Fatalf("url = %q, want %q", got, dsn)
+		}
+	})
+
+	t.Run("rejects unsupported scheme", func(t *testing.T) {
+		t.Setenv("REDIS_URL", "http://cache:6379/0")
+
+		if _, err := resolveRedisURL(); err == nil {
+			t.Fatal("expected error for unsupported scheme")
+		}
+	})
+
+	t.Run("rejects missing host", func(t *testing.T) {
+		t.Setenv("REDIS_URL", "redis:///0")
+
+		if _, err := resolveRedisURL(); err == nil {
+			t.Fatal("expected error for missing host")
+		}
+	})
 }
 
-func TestBuildRedisURL(t *testing.T) {
-	t.Run("disabled without host", func(t *testing.T) {
-		setRedisEnv(t, "", "6379", "0", "", "secret")
+func TestGetEnvInt32Strict(t *testing.T) {
+	t.Run("default when empty", func(t *testing.T) {
+		t.Setenv("TEST_INT", "")
 
-		if got := buildRedisURL(); got != "" {
-			t.Fatalf("buildRedisURL = %q, want empty", got)
+		got, err := getEnvInt32Strict("TEST_INT", 10)
+		if err != nil {
+			t.Fatalf("getEnvInt32Strict: %v", err)
+		}
+		if got != 10 {
+			t.Fatalf("value = %d, want 10", got)
 		}
 	})
 
-	t.Run("defaults", func(t *testing.T) {
-		setRedisEnv(t, "redis", "", "", "", "")
+	t.Run("override", func(t *testing.T) {
+		t.Setenv("TEST_INT", " 7 ")
 
-		raw := buildRedisURL()
-		u, err := url.Parse(raw)
+		got, err := getEnvInt32Strict("TEST_INT", 10)
 		if err != nil {
-			t.Fatalf("parse: %v", err)
+			t.Fatalf("getEnvInt32Strict: %v", err)
 		}
-		if u.Host != "redis:6379" || u.Path != "/0" {
-			t.Fatalf("url = %q", raw)
-		}
-		if u.User != nil {
-			t.Fatalf("userinfo = %q, want none", u.User.String())
+		if got != 7 {
+			t.Fatalf("value = %d, want 7", got)
 		}
 	})
 
-	t.Run("custom port and db", func(t *testing.T) {
-		setRedisEnv(t, "cache", "6380", "2", "", "")
+	t.Run("rejects zero", func(t *testing.T) {
+		t.Setenv("TEST_INT", "0")
 
-		raw := buildRedisURL()
-		u, err := url.Parse(raw)
-		if err != nil {
-			t.Fatalf("parse: %v", err)
-		}
-		if u.Host != "cache:6380" || u.Path != "/2" {
-			t.Fatalf("url = %q", raw)
+		if _, err := getEnvInt32Strict("TEST_INT", 10); err == nil {
+			t.Fatal("expected error for zero")
 		}
 	})
 
-	t.Run("password only", func(t *testing.T) {
-		setRedisEnv(t, "redis", "", "", "", "secret")
+	t.Run("rejects negative", func(t *testing.T) {
+		t.Setenv("TEST_INT", "-1")
 
-		raw := buildRedisURL()
-		u, err := url.Parse(raw)
-		if err != nil {
-			t.Fatalf("parse: %v", err)
-		}
-		password, ok := u.User.Password()
-		if !ok || password != "secret" {
-			t.Fatalf("password = %q, ok = %v", password, ok)
-		}
-		if u.User.Username() != "" {
-			t.Fatalf("username = %q, want empty", u.User.Username())
+		if _, err := getEnvInt32Strict("TEST_INT", 10); err == nil {
+			t.Fatal("expected error for negative value")
 		}
 	})
 
-	t.Run("user and password", func(t *testing.T) {
-		setRedisEnv(t, "redis", "", "", "cache-user", "secret")
+	t.Run("rejects non-numeric", func(t *testing.T) {
+		t.Setenv("TEST_INT", "many")
 
-		raw := buildRedisURL()
-		u, err := url.Parse(raw)
-		if err != nil {
-			t.Fatalf("parse: %v", err)
+		if _, err := getEnvInt32Strict("TEST_INT", 10); err == nil {
+			t.Fatal("expected error for non-numeric value")
 		}
-		password, ok := u.User.Password()
-		if !ok || password != "secret" || u.User.Username() != "cache-user" {
-			t.Fatalf("userinfo = %q", u.User.String())
+	})
+
+	t.Run("accepts int32 max", func(t *testing.T) {
+		t.Setenv("TEST_INT", "2147483647")
+
+		got, err := getEnvInt32Strict("TEST_INT", 10)
+		if err != nil {
+			t.Fatalf("getEnvInt32Strict: %v", err)
+		}
+		if got != 2147483647 {
+			t.Fatalf("value = %d, want 2147483647", got)
+		}
+	})
+
+	t.Run("rejects value above int32", func(t *testing.T) {
+		t.Setenv("TEST_INT", "2147483648")
+
+		if _, err := getEnvInt32Strict("TEST_INT", 10); err == nil {
+			t.Fatal("expected error for value above int32")
+		}
+	})
+}
+
+func TestLoadPostgresMaxConns(t *testing.T) {
+	t.Run("reads POSTGRES_MAX_CONNS", func(t *testing.T) {
+		t.Setenv("POSTGRES_URL", "postgres://user:pass@localhost:5432/app")
+		t.Setenv("REDIS_URL", "")
+		t.Setenv("POSTGRES_MAX_CONNS", "7")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if cfg.PostgresMaxConns != 7 {
+			t.Fatalf("PostgresMaxConns = %d, want 7", cfg.PostgresMaxConns)
+		}
+	})
+
+	t.Run("defaults to 10", func(t *testing.T) {
+		t.Setenv("POSTGRES_URL", "postgres://user:pass@localhost:5432/app")
+		t.Setenv("REDIS_URL", "")
+		t.Setenv("POSTGRES_MAX_CONNS", "")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if cfg.PostgresMaxConns != 10 {
+			t.Fatalf("PostgresMaxConns = %d, want 10", cfg.PostgresMaxConns)
+		}
+	})
+
+	t.Run("rejects invalid value", func(t *testing.T) {
+		t.Setenv("POSTGRES_URL", "postgres://user:pass@localhost:5432/app")
+		t.Setenv("REDIS_URL", "")
+		t.Setenv("POSTGRES_MAX_CONNS", "0")
+
+		if _, err := Load(); err == nil {
+			t.Fatal("expected error for POSTGRES_MAX_CONNS=0")
 		}
 	})
 }
