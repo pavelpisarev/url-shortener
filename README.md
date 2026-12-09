@@ -44,8 +44,8 @@ The app is available at <http://localhost:8080>. Stop it with `make compose-down
 Prebuilt images are published to GHCR on every release tag:
 
 ```bash
-docker pull ghcr.io/pavelpisarev/url-shortener/backend:0.1.0
-docker pull ghcr.io/pavelpisarev/url-shortener/frontend:0.1.0
+docker pull ghcr.io/pavelpisarev/url-shortener/backend:0.2.0
+docker pull ghcr.io/pavelpisarev/url-shortener/frontend:0.1.1
 ```
 
 Local development without application containers:
