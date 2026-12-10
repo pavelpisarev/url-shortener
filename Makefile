@@ -1,6 +1,6 @@
 COMPOSE = docker compose --env-file .env -f docker/docker-compose.yml
 
-.PHONY: help run build vet tidy test frontend-test smoke migrate migrate-down frontend-install frontend-dev frontend-build compose-build compose-up compose-down compose-ps compose-logs
+.PHONY: help run build vet tidy test frontend-test smoke migrate migrate-down deps-up deps-down frontend-install frontend-dev frontend-build compose-build compose-up compose-down compose-ps compose-logs
 
 help:
 	@echo "run              - run API"
@@ -12,6 +12,8 @@ help:
 	@echo "smoke            - end-to-end check against running stack"
 	@echo "migrate          - apply migrations"
 	@echo "migrate-down     - rollback migrations"
+	@echo "deps-up          - start Postgres and Redis for local dev"
+	@echo "deps-down        - stop Postgres and Redis"
 	@echo "frontend-install - npm install"
 	@echo "frontend-dev     - vite dev server"
 	@echo "frontend-build   - vite production build"
@@ -49,6 +51,12 @@ migrate:
 
 migrate-down:
 	go -C backend run ./cmd/migrate -down
+
+deps-up:
+	$(COMPOSE) up -d --wait postgres redis
+
+deps-down:
+	$(COMPOSE) stop postgres redis
 
 frontend-install:
 	npm --prefix frontend install

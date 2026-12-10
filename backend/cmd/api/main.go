@@ -50,12 +50,14 @@ func main() {
 		cache       redirect.Cache
 		queue       clicks.Queue
 	)
+	obs.SetRedisUp(false)
 	if cfg.RedisURL != "" {
 		redisClient, err = redisclient.New(startCtx, cfg.RedisURL)
 		if err != nil {
 			log.Warn("redis unavailable; continuing without cache and queue", "err", err)
 		} else {
 			defer redisClient.Close()
+			obs.SetRedisUp(true)
 			cache = redisClient
 			queue = redisClient
 		}
@@ -79,6 +81,12 @@ func main() {
 		go func() {
 			defer wg.Done()
 			worker.Run(workerCtx)
+		}()
+
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			watchRedis(workerCtx, redisClient, log)
 		}()
 	}
 
@@ -116,4 +124,29 @@ func main() {
 	stopWorker()
 	wg.Wait()
 	log.Info("server stopped")
+}
+
+func watchRedis(ctx context.Context, client *redisclient.Client, log *slog.Logger) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	up := true
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			err := client.Ping(ctx)
+			next := err == nil
+			if next != up {
+				if next {
+					log.Info("redis recovered")
+				} else {
+					log.Warn("redis unavailable", "err", err)
+				}
+				up = next
+			}
+			obs.SetRedisUp(next)
+		}
+	}
 }
