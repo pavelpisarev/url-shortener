@@ -42,6 +42,10 @@ var (
 		Name: "clicks_enqueued_total",
 		Help: "Total number of clicks enqueued for aggregation.",
 	})
+	redisUp = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "redis_up",
+		Help: "Whether Redis is reachable.",
+	})
 )
 
 func init() {
@@ -52,6 +56,7 @@ func init() {
 		cacheHitsTotal,
 		cacheMissesTotal,
 		clicksEnqueuedTotal,
+		redisUp,
 	)
 }
 
@@ -63,6 +68,14 @@ func IncRedirect()      { redirectsTotal.Inc() }
 func IncCacheHit()      { cacheHitsTotal.Inc() }
 func IncCacheMiss()     { cacheMissesTotal.Inc() }
 func IncClickEnqueued() { clicksEnqueuedTotal.Inc() }
+
+func SetRedisUp(up bool) {
+	if up {
+		redisUp.Set(1)
+		return
+	}
+	redisUp.Set(0)
+}
 
 func MetricsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
