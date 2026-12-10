@@ -51,10 +51,13 @@ docker pull ghcr.io/pavelpisarev/url-shortener/frontend:0.1.1
 Local development without application containers:
 
 ```bash
+make deps-up
 make migrate
 make run
 make frontend-dev
 ```
+
+`make deps-up` starts PostgreSQL and Redis in Docker; `make deps-down` stops them and keeps the data volume.
 
 ## Tests
 
