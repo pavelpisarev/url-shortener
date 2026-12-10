@@ -16,7 +16,7 @@ COPY . .
 RUN npm run build
 
 # Final stage
-FROM nginx:1.31.9-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 
 # Copy the Nginx configuration file to the container
 COPY nginx.conf /etc/nginx/conf.d/default.conf
@@ -25,4 +25,4 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 # Expose the port Nginx will run on
-EXPOSE 80
+EXPOSE 8080
